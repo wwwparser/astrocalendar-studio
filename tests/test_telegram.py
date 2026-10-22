@@ -36,6 +36,13 @@ def test_short_post_is_one_message():
     assert publication.parts[0].label == "Сообщение 1/1"
 
 
+def test_events_have_blank_lines_in_preview_and_export():
+    lines = make_lines(3)
+    publication = build(HEADER, lines)
+    assert "\n\n".join(lines) in publication.plain_text
+    assert "\n\n".join(lines) in publication.parts[0].text
+
+
 def test_long_post_is_split():
     publication = build(HEADER, make_lines(80))
     assert publication.needs_split

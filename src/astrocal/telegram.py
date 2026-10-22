@@ -52,7 +52,7 @@ class Publication:
 
     @property
     def plain_text(self) -> str:
-        body = "\n".join(self.lines)
+        body = "\n\n".join(self.lines)
         return f"{self.header}\n\n{body}\n" if self.lines else f"{self.header}\n"
 
     @property
@@ -85,7 +85,7 @@ def split_lines(header: str, lines: list[str],
     prefix = header
 
     def chunk_length(candidate: list[str], with_header: str) -> int:
-        body = "\n".join(candidate)
+        body = "\n\n".join(candidate)
         return telegram_length(f"{with_header}\n\n{body}\n" if with_header else body)
 
     for line in lines:
@@ -103,7 +103,7 @@ def split_lines(header: str, lines: list[str],
     texts = []
     for i, chunk in enumerate(chunks):
         head = header if (i == 0 or repeat_header) else ""
-        body = "\n".join(chunk)
+        body = "\n\n".join(chunk)
         texts.append(f"{head}\n\n{body}" if head else body)
     return texts, oversized
 

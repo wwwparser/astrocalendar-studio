@@ -231,7 +231,7 @@ def render_post(events: list[Event], year: int, month: int,
 
     head = HEADER.format(month=MONTHS_NOM_CAP[month], year=year)
     lines = [decorate(e.line(), e) if icons else e.line() for e in events]
-    return head + "\n\n" + "\n".join(lines) + "\n"
+    return head + "\n\n" + "\n\n".join(lines) + "\n"
 
 
 WEEKDAYS_RU = {0: "понедельник", 1: "вторник", 2: "среда", 3: "четверг",
@@ -270,6 +270,7 @@ def render_markdown(events: list[Event], year: int, month: int) -> str:
             time_label = "период" if event.precision == "day" else event.display_time.strftime("%H:%M")
             body.append(f"{icon_for(event)} **{time_label}** — "
                         f"{event.text}")
+            body.append("")
         body.append("")
 
     tail = ["---", "",
