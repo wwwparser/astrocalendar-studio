@@ -178,3 +178,28 @@ def test_all_events_returns_calendar_and_full_list():
     calendar, every = jm.all_events(start, end)
     assert len(every) > len(calendar)
     assert all(event.category == "jupiter_mutual" for event in calendar)
+
+
+def test_december_io_ganymede_event_in_jupiter_shadow_is_not_published():
+    start = dt.datetime(2026, 12, 27, 22, tzinfo=cfg.MSK)
+    end = start + dt.timedelta(hours=3)
+    calendar, every = jm.all_events(start, end)
+    event, = [item for item in every if (item.kind, item.front, item.back)
+              == ("eclipse", "io", "ganymede")]
+    assert event.middle.strftime("%H:%M") == "23:50"
+    assert event.in_jupiter_shadow
+    assert jm.significant([event]) == []
+    assert not calendar
+
+
+def test_december_last_satellite_has_to_clear_jupiter_limb():
+    from astrocal.core import timescale
+    from astrocal.events.jupiter_moons import _apparent_geometry, _side_margin, all_events
+
+    start = dt.datetime(2026, 12, 12, 2, tzinfo=cfg.MSK)
+    end = start + dt.timedelta(hours=3)
+    event, = all_events(start, end)
+    assert event.when == start.replace(hour=3, minute=53)
+    assert event.precision == "minute"
+    previous_minute = timescale().from_datetime(event.when - dt.timedelta(minutes=1))
+    assert _side_margin(*_apparent_geometry(previous_minute), -1) < 0

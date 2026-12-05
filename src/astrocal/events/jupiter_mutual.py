@@ -47,11 +47,8 @@ import numpy as np
 
 from ..core import (Event, earth, find_zero, refine_minimum, round_to_minute,
                     timescale, to_msk, ts_range)
-from .jupiter_moons import MOON_RU, MOONS, satellite
-
-# Средние радиусы, км (IAU)
-MOON_RADIUS_KM = {"io": 1821.6, "europa": 1560.8,
-                  "ganymede": 2631.2, "callisto": 2410.3}
+from .jupiter_moons import (MOON_RADIUS_KM, MOON_RU, MOONS,
+                            fully_in_jupiter_shadow, satellite)
 
 KIND_RU = {"occultation": "покрывает", "eclipse": "затмевает"}
 
@@ -75,6 +72,7 @@ class MutualEvent:
     obscuration: float           # доля закрытого диска, 0…1
     observable: bool             # виден ли момент максимума из России
     light_minutes: float = 0.0   # поправка за ход света до Земли, минуты
+    in_jupiter_shadow: bool = False   # полная тень планеты в течение явления
 
     @property
     def duration_minutes(self) -> float:
@@ -267,6 +265,15 @@ def find(start: dt.datetime, end: dt.datetime,
                     closest, float(radius_front[index]),
                     float(radius_back[index]))
 
+                # Для покрытия сетка задана земным временем, для затмения
+                # — временем у спутников. Умбру проверяем у Юпитера в обоих случаях.
+                shadow_times = ts.tt_jd(np.r_[begin_tt, grid[window].tt,
+                                              middle_tt, finish_tt])
+                if kind == "occultation":
+                    light_time = earth().at(shadow_times).observe(satellite(MOONS[second])).light_time
+                    shadow_times = ts.tdb_jd(shadow_times.tdb - light_time)
+                in_shadow = bool(np.all(fully_in_jupiter_shadow(shadow_times, second)))
+
                 found.append(MutualEvent(
                     kind=kind, front=first, back=second,
                     start=seen(begin_tt), middle=seen(middle_tt),
@@ -275,7 +282,8 @@ def find(start: dt.datetime, end: dt.datetime,
                         np.degrees(closest) * 3600.0),
                     obscuration=fraction,
                     observable=bool(observable[index]),
-                    light_minutes=float(delay[index] * 1440.0)))
+                    light_minutes=float(delay[index] * 1440.0),
+                    in_jupiter_shadow=in_shadow))
     return sorted(found, key=lambda item: item.middle)
 
 
@@ -304,7 +312,10 @@ def to_event(item: MutualEvent) -> Event:
             f"{MOON_RU[item.back]}; явление с "
             f"{item.start:%H:%M} до {item.end:%H:%M} МСК"
             + ("; из Москвы в максимуме наблюдаемо"
-               if item.observable else "; из Москвы в максимуме не наблюдаемо")
+               if item.observable and not item.in_jupiter_shadow
+               else "; из Москвы в максимуме не наблюдаемо")
+            + ("; затрагиваемый спутник полностью в тени Юпитера"
+               if item.in_jupiter_shadow else "")
             + (f"; моменты указаны как их видно с Земли: к расчёту у Юпитера "
                f"добавлено время хода света {item.light_minutes:.0f} мин"
                if item.kind == "eclipse" else "")
@@ -316,7 +327,8 @@ def to_event(item: MutualEvent) -> Event:
         meta={"mutual": item.kind, "front": item.front, "back": item.back,
               "obscuration": item.obscuration,
               "duration_min": item.duration_minutes,
-              "observable": item.observable},
+              "observable": item.observable and not item.in_jupiter_shadow,
+              "in_jupiter_shadow": item.in_jupiter_shadow},
     )
 
 
@@ -331,6 +343,7 @@ def significant(items: list[MutualEvent]) -> list[MutualEvent]:
 
     chosen = [item for item in items
               if item.observable
+              and not item.in_jupiter_shadow
               and item.obscuration >= cfg.JUPITER_MUTUAL_MIN_OBSCURATION
               and item.duration_minutes >= cfg.JUPITER_MUTUAL_MIN_MINUTES]
     chosen.sort(key=lambda item: -item.obscuration)
