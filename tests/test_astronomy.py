@@ -83,6 +83,24 @@ def test_uranus_station_is_10_september_not_8():
     assert station.when.day == 10
 
 
+def test_december_2026_stations_use_ecliptic_of_date_and_publish_minutes():
+    # Swiss Ephemeris reference, https://astralread.com/en/sky/2026-12
+    expected = [
+        ("Сатурн", dt.datetime(2026, 12, 11, 2, 31, tzinfo=MSK), "02:31",
+         "от попятного движения к прямому"),
+        ("Нептун", dt.datetime(2026, 12, 13, 1, 17, tzinfo=MSK), "01:18",
+         "от попятного движения к прямому"),
+        ("Юпитер", dt.datetime(2026, 12, 13, 3, 56, tzinfo=MSK), "03:57",
+         "от прямого движения к попятному"),
+    ]
+    events = planets.stations(*month(2026, 12))
+    for name, reference, display, direction in expected:
+        station, = [event for event in events if event.text.startswith(name)]
+        assert abs(station.when - reference) < dt.timedelta(seconds=90)
+        assert display in station.date_label
+        assert direction in station.text
+
+
 def test_mercury_greatest_western_elongation_august_2026():
     events = planets.solar_configurations(*month(2026, 8))
     elongation = find(events, "элонгации")[0]

@@ -1,0 +1,25 @@
+name: Planet station regression
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  planet-stations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install test dependencies
+        run: python -m pip install 'skyfield>=1.49' 'pytest>=8.0'
+      - name: Fetch and verify JPL DE440s
+        run: |
+          mkdir -p data
+          curl --fail --silent --show-error --retry 3 --max-time 90 --output data/de440s.bsp https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440s.bsp
+          echo 'c1c7feeab882263fc493a9d5a5b2ddd71b54826cdf65d8d17a76126b260a49f2  data/de440s.bsp' | sha256sum --check
+      - name: Check planetary station times
+        run: python -m pytest -q tests/test_astronomy.py -k 'uranus_station or december_2026_stations'

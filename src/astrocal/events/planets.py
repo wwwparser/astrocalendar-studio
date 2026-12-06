@@ -5,6 +5,7 @@ import datetime as dt
 import itertools
 
 import numpy as np
+from skyfield.framelib import ecliptic_frame
 
 from ..core import (Event, body, constellation_at, earth, find_zero, local_minima,
                     refine_minimum, separation_deg, timescale, to_msk, ts_range)
@@ -28,13 +29,16 @@ def _ecliptic_lon(t, target) -> np.ndarray:
     return lon.degrees
 
 
-def _lon_rate(tt: float, target) -> float:
-    """Скорость по долготе, °/сут (центральная разность, шаг 0.5 сут)."""
+def _lon_rate(tt: float | np.ndarray, target) -> float | np.ndarray:
+    """Скорость по видимой эклиптической долготе даты, °/сут."""
     ts = timescale()
-    h = 0.5
-    a = _ecliptic_lon(ts.tt_jd(tt - h), target)
-    b = _ecliptic_lon(ts.tt_jd(tt + h), target)
-    return float((b - a + 180.0) % 360.0 - 180.0) / (2 * h)
+    # Короткий шаг центральной разности сохраняет минутную точность стояния.
+    h = 15 / 1440
+    before = ts.tt_jd(tt - h)
+    after = ts.tt_jd(tt + h)
+    a = earth().at(before).observe(target).apparent().frame_latlon(ecliptic_frame)[1].degrees
+    b = earth().at(after).observe(target).apparent().frame_latlon(ecliptic_frame)[1].degrees
+    return ((b - a + 180.0) % 360.0 - 180.0) / (2 * h)
 
 
 def stations(start: dt.datetime, end: dt.datetime) -> list[Event]:
@@ -44,7 +48,7 @@ def stations(start: dt.datetime, end: dt.datetime) -> list[Event]:
     out = []
     for name in ALL:
         target = body(name)
-        rates = np.array([_lon_rate(t.tt, target) for t in grid])
+        rates = _lon_rate(grid.tt, target)
         for i in range(len(rates) - 1):
             if rates[i] == 0 or (rates[i] > 0) == (rates[i + 1] > 0):
                 continue
@@ -64,10 +68,11 @@ def stations(start: dt.datetime, end: dt.datetime) -> list[Event]:
                          else "попятного движения к прямому")
                       + f" в созвездии {const}"),
                 category="planet",
-                computed=("смена знака видимой геоцентрической эклиптической долготы, "
-                          f"нуль скорости в {t.utc_strftime('%Y-%m-%d %H:%M UTC')}"),
+                computed=("смена знака скорости по видимой геоцентрической "
+                          "эклиптической долготе даты, "
+                          f"нуль скорости в {t.utc_strftime('%Y-%m-%d %H:%M:%S UTC')}"),
                 sources=["Skyfield/DE440s"],
-                precision="hour",
+                precision="minute",
             ))
     return out
 
